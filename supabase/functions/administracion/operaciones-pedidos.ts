@@ -7,6 +7,7 @@ const CAMPOS_PEDIDO = [
   'observaciones_cliente', 'medio_pago_solicitado', 'notas_internas', 'incidencia_codigo', 'archivado_en', 'archivado_por',
   'creado_en', 'actualizado_en',
 ].join(',');
+const CAMPOS_LISTADO_PEDIDOS = 'id,numero,cliente_nombre,cliente_correo,tipo,total_centavos,estado_financiero,estado_preparacion,estado_comercial,archivado_en,creado_en';
 
 type ClienteServicio = {
   from: (tabla: string) => any;
@@ -58,7 +59,7 @@ async function listarPedidos(cuerpo: Record<string, any>, cliente: ClienteServic
   const pagina = entero(cuerpo.pagina, 1, 100000, 1);
   const porPagina = entero(cuerpo.por_pagina, 10, 50, 25);
   const desde = (pagina - 1) * porPagina;
-  let consulta = cliente.from('pedidos').select(CAMPOS_PEDIDO, { count: 'exact' });
+  let consulta = cliente.from('pedidos').select(CAMPOS_LISTADO_PEDIDOS, { count: 'exact' });
   const archivo = texto(cuerpo.archivo, 20) || 'activos';
   if (archivo === 'archivados') consulta = consulta.not('archivado_en', 'is', null);
   else consulta = consulta.is('archivado_en', null);
@@ -80,7 +81,7 @@ async function listarPedidos(cuerpo: Record<string, any>, cliente: ClienteServic
 
   const busqueda = texto(cuerpo.busqueda, 120).replace(/[%_,()]/g, ' ');
   if (busqueda) {
-    if (/^\d{1,18}$/.test(busqueda)) consulta = consulta.eq('numero', Number(busqueda));
+    if (/^#?\d{1,18}$/.test(busqueda)) consulta = consulta.eq('numero', busqueda.replace(/^#/, ''));
     else if (busqueda.includes('@')) consulta = consulta.ilike('cliente_correo', `%${busqueda}%`);
     else if (/^[+\d\s()-]{6,30}$/.test(busqueda)) {
       const telefono = busqueda.replace(/[^+\d]/g, '');
@@ -95,27 +96,42 @@ async function listarPedidos(cuerpo: Record<string, any>, cliente: ClienteServic
   return { filas: data || [], total: count || 0, pagina, por_pagina: porPagina };
 }
 
+export function imagenArticuloAdministracion(item: Record<string, any>, imagenes: any[]) {
+  const propias = imagenes.filter(imagen => imagen.producto_id === item.producto_id && imagen.variante_id === item.variante_id && item.variante_id);
+  const generales = imagenes.filter(imagen => imagen.producto_id === item.producto_id && !imagen.variante_id);
+  return [...(propias.length ? propias : generales)]
+    .sort((a, b) => Number(Boolean(b.es_principal)) - Number(Boolean(a.es_principal)) || Number(a.orden || 0) - Number(b.orden || 0))[0]?.url_publica || null;
+}
+
 async function obtenerPedido(cuerpo: Record<string, any>, cliente: ClienteServicio) {
   const pedidoId = uuid(cuerpo.id, 'El pedido');
-  const [pedido, items, pagos, reservas, historial] = await Promise.all([
+  const consultas: any[] = [
     cliente.from('pedidos').select(CAMPOS_PEDIDO).eq('id', pedidoId).single(),
     cliente.from('pedido_items').select('id,producto_id,variante_id,producto_nombre,variante_nombre,sku,descripcion,precio_unitario_centavos,cantidad,subtotal_centavos,imagen_url_snapshot,opciones_personalizadas,compra_automatica,requiere_personalizacion').eq('pedido_id', pedidoId).order('creado_en'),
+    cliente.from('pedido_cupones').select('codigo_snapshot,regla_snapshot,descuento_centavos,confirmado,confirmado_en').eq('pedido_id', pedidoId).maybeSingle(),
+  ];
+  if (cuerpo.solo_impresion !== true) consultas.push(
     cliente.from('pagos').select('id,metodo,tipo,estado,importe_centavos,referencia,nota,aprobado_en,creado_en,transferencias_pago(comprobante_referencia,recibido_en)').eq('pedido_id', pedidoId).order('creado_en'),
     cliente.from('reservas_stock').select('id,cantidad,estado,vence_en,consumida_en,liberada_en,producto_id,variante_id').eq('pedido_id', pedidoId).order('creado_en'),
     cliente.from('historial_pedidos').select('id,evento,actor,estado_anterior,estado_nuevo,nota,creado_en').eq('pedido_id', pedidoId).order('creado_en', { ascending: false }).limit(100),
-  ]);
-  const [cupon, reembolsos] = await Promise.all([
-    cliente.from('pedido_cupones').select('codigo_snapshot,regla_snapshot,descuento_centavos,confirmado,confirmado_en').eq('pedido_id', pedidoId).maybeSingle(),
     cliente.from('reembolsos').select('id,estado,importe_centavos,motivo,creado_en,procesado_en').eq('pedido_id', pedidoId).order('creado_en'),
-  ]);
+  );
+  const [pedido, items, cupon, pagos, reservas, historial, reembolsos] = await Promise.all(consultas);
+  const articulos = sinError<any[]>(items) || [];
+  const idsSinFoto = [...new Set(articulos.filter(item => !item.imagen_url_snapshot && item.producto_id).map(item => item.producto_id))];
+  let imagenes: any[] = [];
+  if (idsSinFoto.length && cuerpo.solo_impresion !== true) {
+    const fotos = await cliente.from('imagenes').select('producto_id,variante_id,url_publica,es_principal,orden').in('producto_id', idsSinFoto);
+    if (!fotos.error) imagenes = fotos.data || [];
+  }
   return {
     pedido: sinError(pedido),
-    items: sinError(items) || [],
-    pagos: sinError(pagos) || [],
-    reservas: sinError(reservas) || [],
-    historial: sinError(historial) || [],
+    items: articulos.map(item => ({ ...item, imagen_url_snapshot: item.imagen_url_snapshot || imagenArticuloAdministracion(item, imagenes) })),
     cupon: sinError(cupon),
-    reembolsos: sinError(reembolsos) || [],
+    pagos: pagos ? sinError(pagos) || [] : [],
+    reservas: reservas ? sinError(reservas) || [] : [],
+    historial: historial ? sinError(historial) || [] : [],
+    reembolsos: reembolsos ? sinError(reembolsos) || [] : [],
   };
 }
 
@@ -204,8 +220,12 @@ async function listarCupones(cuerpo: Record<string, any>, cliente: ClienteServic
   const busqueda = texto(cuerpo.busqueda, 80).replace(/[%_,()]/g, ' ');
   if (busqueda) consulta = consulta.ilike('codigo_normalizado', `%${busqueda.toUpperCase()}%`);
   const estado = texto(cuerpo.estado, 20);
-  if (estado === 'activos') consulta = consulta.eq('activo', true);
-  if (estado === 'inactivos') consulta = consulta.eq('activo', false);
+  const ahora = new Date().toISOString();
+  if (estado === 'activos') consulta = consulta.eq('activo', true)
+    .or(`inicia_en.is.null,inicia_en.lte.${ahora}`).or(`vence_en.is.null,vence_en.gt.${ahora}`);
+  if (estado === 'inactivos') consulta = consulta.eq('activo', false).or(`vence_en.is.null,vence_en.gt.${ahora}`);
+  if (estado === 'programados') consulta = consulta.eq('activo', true).gt('inicia_en', ahora);
+  if (estado === 'vencidos') consulta = consulta.lte('vence_en', ahora);
   const { data, count, error } = await consulta.order('creado_en', { ascending: false }).range(desde, desde + porPagina - 1);
   if (error) throw error;
   const filas = data || [];

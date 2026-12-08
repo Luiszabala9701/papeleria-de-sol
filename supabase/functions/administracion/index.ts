@@ -1026,7 +1026,10 @@ Deno.serve(async (solicitud) => {
     if (accion === 'registrar_actividad') {
       return responder(solicitud, { datos: true });
     }
-    await limpiarArchivosPendientes();
+    // Una lectura no debe esperar eliminaciones de Storage ajenas a la consulta.
+    const esLectura = accion === 'resumen' || /^(listar|obtener)_?/.test(accion)
+      || accion === 'registrar_actividad' || accion === 'cerrar_sesion';
+    if (!esLectura) await limpiarArchivosPendientes();
 
     if (accion === 'cerrar_sesion') {
       await clienteServicio

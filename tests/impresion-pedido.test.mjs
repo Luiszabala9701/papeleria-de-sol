@@ -44,8 +44,17 @@ test('la hoja imprime snapshots, totales y nota del cliente con localizador reco
   assert.doesNotMatch(contenido, /Nota privada/);
   const localizador = hoja.children.at(-1);
   assert.equal(localizador.className, 'localizador-pedido');
-  assert.match(textos(localizador).join('\n'), /Recortar por esta línea[\s\S]*Orden #5[\s\S]*Cliente de prueba[\s\S]*WhatsApp:[\s\S]*cliente@example.test/);
-  assert.match(contenido, /Pendiente de pago/);
+  assert.match(textos(localizador).join('\n'), /Recortar por esta línea[\s\S]*Orden #5[\s\S]*Cliente de prueba[\s\S]*Teléfono:[\s\S]*cliente@example.test/);
+  assert.doesNotMatch(contenido, /Estado del pedido:|Pendiente de pago|WhatsApp:/);
+  assert.equal(hoja.children[1].textContent, 'Total de unidades: 3');
+  assert.doesNotMatch(textos(localizador).join('\n'), /unidades/);
+  assert.match(textos(localizador).join('\n'), /Retiro a coordinar/);
+});
+
+test('el localizador de envío muestra el envío a coordinar y la dirección, no el medio de pago', () => {
+  const hoja = crearHojaPedido({ ...datos, pedido: { ...datos.pedido, requiere_envio: true, direccion_entrega: 'Dirección de prueba' } }, documentoPrueba());
+  assert.match(textos(hoja.children.at(-1)).join('\n'), /Dirección de prueba[\s\S]*Envío a coordinar/);
+  assert.doesNotMatch(textos(hoja.children.at(-1)).join('\n'), /Efectivo|unidades/);
 });
 
 test('los datos del cliente se agregan como texto, sin ejecutar HTML', () => {

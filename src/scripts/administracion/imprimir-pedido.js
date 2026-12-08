@@ -1,5 +1,3 @@
-import { estadoVisiblePedido } from '../../servicios/seguimiento-pedido.js';
-
 const formatoDinero = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 const formatoFecha = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' });
 
@@ -25,14 +23,8 @@ export function crearHojaPedido(datos, documento = document) {
   cabecera.append(identidad, orden);
   hoja.append(cabecera);
 
-  const pago = pedido.estado_financiero === 'pagado' ? 'Pago aprobado'
-    : pedido.estado_financiero === 'anticipo_pagado' ? 'Anticipo / pago parcial'
-    : pedido.estado_financiero === 'reembolsado' ? 'Reembolsado'
-    : pedido.estado_financiero === 'parcialmente_reembolsado' ? 'Reembolso parcial'
-    : pedido.estado_financiero === 'incidencia' ? 'Incidencia' : 'Pendiente de pago';
-  const medio = pedido.medio_pago_solicitado === 'efectivo' ? 'Efectivo'
-    : pedido.medio_pago_solicitado === 'transferencia' ? 'Transferencia bancaria' : 'A coordinar';
-  hoja.append(crear('p', `Estado del pedido: ${estadoVisiblePedido(pedido)} · ${pago} · ${medio}`, 'estado-impresion-pedido'));
+  const unidades = items.reduce((total, item) => total + Number(item.cantidad || 0), 0);
+  hoja.append(crear('p', `Total de unidades: ${unidades}`, 'unidades-impresion-pedido'));
 
   const tabla = crear('table', null, 'productos-impresion-pedido');
   const encabezado = crear('thead');
@@ -80,11 +72,10 @@ export function crearHojaPedido(datos, documento = document) {
   localizador.append(crear('p', 'Recortar por esta línea', 'linea-recorte-pedido'),
     crear('p', 'PAPELERÍA DE SOL · LOCALIZADOR', 'marca-localizador-pedido'),
     crear('h2', `Orden #${pedido.numero}`), crear('strong', pedido.cliente_nombre, 'nombre-localizador-pedido'),
-    crear('p', `WhatsApp: ${pedido.cliente_whatsapp || 'Sin informar'}`),
+    crear('p', `Teléfono: ${pedido.cliente_whatsapp || 'Sin informar'}`),
     crear('p', `Correo: ${pedido.cliente_correo || 'Sin informar'}`));
   if (pedido.requiere_envio && pedido.direccion_entrega) localizador.append(crear('p', `Entrega: ${pedido.direccion_entrega}`));
-  const unidades = items.reduce((total, item) => total + Number(item.cantidad || 0), 0);
-  localizador.append(crear('p', `${unidades} unidad${unidades === 1 ? '' : 'es'} · ${medio}`));
+  localizador.append(crear('p', pedido.requiere_envio ? 'Envío a coordinar' : 'Retiro a coordinar'));
   hoja.append(localizador);
   return hoja;
 }

@@ -1,3 +1,10 @@
+export function mensajeErrorInicioSesion(error) {
+  if (error?.code === 'invalid_credentials' || /invalid login credentials/i.test(error?.message || '')) {
+    return 'Correo electrónico o contraseña incorrectos.';
+  }
+  return error?.message || 'No pudimos iniciar sesión.';
+}
+
 export async function obtenerMensajeErrorFuncion(error) {
   const respuesta = error?.context;
   if (respuesta instanceof Response) {

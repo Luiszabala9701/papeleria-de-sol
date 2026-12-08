@@ -1,5 +1,6 @@
 import { obtenerClienteSupabase } from '../servicios/cliente-supabase.js';
-import { obtenerMensajeErrorFuncion } from '../servicios/errores-administracion.js';
+import { obtenerMensajeErrorFuncion, mensajeErrorInicioSesion } from '../servicios/errores-administracion.js';
+import { coincideBusquedaAdmin } from '../servicios/administracion-listados.js';
 import { crearEditorVariantes } from './administracion/variantes.js';
 import { inicializarModuloComercial } from './administracion/pedidos-cupones.js';
 import {
@@ -119,6 +120,7 @@ async function abrirAdministracion() {
 }
 
 async function cerrarSesionLocal(cerrarAutenticacion = true) {
+  moduloComercial.limpiar();
   document.querySelectorAll('dialog[open]').forEach(modal => modal.close());
   if (cerrarAutenticacion) await cliente?.auth.signOut().catch(() => {});
   panelAdministracion.hidden = true;
@@ -221,7 +223,7 @@ function renderizarListado(recurso, registros) {
     ? document.querySelector('[data-filtro-tipo-producto]')?.value || ''
     : '';
   const filtrados = registros.filter((registro) => {
-    const coincideBusqueda = JSON.stringify(registro).toLowerCase().includes(termino);
+    const coincideBusqueda = coincideBusquedaAdmin(registro, termino, recurso);
     const coincideTipoCategoria = !tipoCategoria || registro.tipo_producto === tipoCategoria;
     const coincideTipoProducto = !tipoProducto || registro.tipo_producto === tipoProducto;
     return coincideBusqueda && coincideTipoCategoria && coincideTipoProducto;
@@ -861,7 +863,7 @@ formularioLogin?.addEventListener('submit', async (evento) => {
     formularioLogin.reset();
   } catch (error) {
     await cliente?.auth.signOut();
-    mostrarError(errorLogin, error.message || 'No pudimos iniciar sesión.');
+    mostrarError(errorLogin, mensajeErrorInicioSesion(error));
   } finally {
     boton.disabled = !configuracionDisponible;
     boton.textContent = 'Iniciar sesión';

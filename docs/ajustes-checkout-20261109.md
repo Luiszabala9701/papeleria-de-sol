@@ -24,7 +24,7 @@ No hacen falta nuevos secretos. La elección entre transferencia y efectivo se g
 | Confirmar sin elegir medio | No se crea el pedido; pide elegir. |
 | Confirmar con medio elegido | Un solo pedido, pago pendiente y forma de pago guardada. |
 | Ver detalle en admin | Sección Nota del cliente y Forma de pago elegida. |
-| Pulsar Imprimir en la fila del pedido, al lado de Ver detalle | Abre el diálogo del navegador con orden, productos, cantidades, precios, subtotal, descuento y total. Al final aparece el localizador recortable con los datos del cliente. |
+| Abrir los tres puntos al lado de Ver detalle y pulsar Imprimir | Abre el diálogo del navegador con orden, productos, cantidades, precios, subtotal, descuento y total. Al final aparece el localizador recortable con los datos del cliente. |
 | Guardar Impresa en Nota interna y volver a abrir el pedido | Conserva la nota en administración. No modifica la nota del cliente ni marca pagos como aprobados. |
 | Abrir enlace privado | Título Orden #n, Estado del pedido, forma y estado de pago; sin campo de clave. |
 | Cambiar preparación a En preparación / Empaquetado y listo | El seguimiento muestra el mismo estado al recargar. |
@@ -37,3 +37,18 @@ Las fotos nuevas se guardan desde el catálogo en un snapshot del artículo. Los
 El cupón del carrito empieza plegado. Se abre pulsando «¿Tenés un cupón?» y se cierra después de aplicarlo correctamente; el código aplicado y el descuento siguen visibles. Si hay un error, el formulario permanece abierto. El encabezado y el pie se compactaron para priorizar la lista de productos, con desplazamiento independiente en pantallas bajas. Estos ajustes no requieren SQL ni secretos nuevos.
 
 Si el acceso al panel muestra `Failed to send a request to the Edge Function`, revisar los Logs de `administracion`. Un `503 BOOT_ERROR` con `does not provide an export named 'gestionarAccionComercial'` indica que la versión desplegada de `operaciones-pedidos.ts` está incompleta o no corresponde al archivo actual. Reemplazar **todo** su contenido por `supabase/functions/administracion/operaciones-pedidos.ts` y pulsar **Deploy updates**. El archivo debe incluir `export async function gestionarAccionComercial(contexto: Contexto)` y su cuerpo completo. No modificar JWT, RLS, claves ni contraseñas para corregirlo.
+
+## Revisión del dashboard - 8 de diciembre de 2026
+
+No requiere SQL ni secretos nuevos. Publicar `pruebas` en Netlify y actualizar únicamente la función `administracion` con sus tres archivos actuales: `index.ts`, `operaciones-pedidos.ts` y `validar-producto.ts`. `pedidos` no necesita un redespliegue por esta revisión.
+
+- Pedidos: Ver detalle y menú de tres puntos. El menú ofrece impresión, los estados de preparación posteriores, gestión del pago y archivo/reapertura; nunca un paso anterior al actual. En el detalle se mantiene la edición manual de estados para corregir excepciones.
+- `sin_cobro` se presenta como Por cobrar sin cambiar el estado financiero almacenado.
+- La búsqueda de productos usa nombre, número, SKU y datos visibles, no UUID, precios, fechas o URLs de imágenes. El número 50 no coincide con el diseño 500.
+- Las búsquedas idénticas de pedidos comparten una caché en memoria de hasta 10 segundos. Actualizar, las escrituras y cerrar sesión la vacían. No se guarda en almacenamiento persistente ni se comparten resultados entre sesiones.
+- Los listados no cargan notas ni direcciones. Las lecturas ya no esperan eliminaciones pendientes de Storage. La impresión omite las consultas de pagos, historial, reembolsos, reservas y fotografías.
+- Los pedidos antiguos completan su miniatura en la respuesta desde las fotos actuales de su variante o del producto. No se modifican los snapshots de precios ni se toman fotos de otras variantes.
+- Cupones distingue Activo, Programado, Vencido e Inactivo, con filtros que respetan las fechas.
+- La impresión coloca las unidades arriba; elimina la línea de estado/pago; usa Teléfono y muestra Envío a coordinar o Retiro a coordinar en el localizador. Para quitar fecha, URL y numeración añadidas por Chrome, desactivar **Más ajustes > Encabezados y pies de página** en el diálogo de impresión: es una preferencia del navegador, no contenido de la orden.
+
+Comprobar con un pedido en preparación y otro listo, un cupón vencido, una búsqueda de diseño 50, credenciales incorrectas y una vista previa de impresión. Confirmar que la nota interna sigue siendo privada.

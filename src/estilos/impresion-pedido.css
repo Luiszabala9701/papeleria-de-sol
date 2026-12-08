@@ -12,7 +12,7 @@
   #impresion-pedido h1 { margin: 0 0 2mm; font-size: 20pt; }
   #impresion-pedido h2 { margin: 0 0 2mm; font-size: 12pt; }
   #impresion-pedido p { margin: 0 0 2mm; overflow-wrap: anywhere; }
-  .estado-impresion-pedido { padding-block: 4mm; }
+  .unidades-impresion-pedido { padding-block: 4mm; font-weight: bold; }
   .productos-impresion-pedido { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .productos-impresion-pedido thead { display: table-header-group; }
   .productos-impresion-pedido tr { break-inside: avoid; }

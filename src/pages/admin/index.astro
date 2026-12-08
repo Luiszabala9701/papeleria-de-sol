@@ -327,7 +327,7 @@ const configuracionDisponible = Boolean(
             <div>
               <p class="etiqueta">Gestión comercial</p>
               <h1>Pedidos</h1>
-              <p>Solicitudes automáticas, coordinadas y mixtas. En esta etapa no se cobra dinero real.</p>
+              <p>Consultá tus pedidos y organizá su preparación y entrega.</p>
             </div>
             <button class="boton boton-secundario" type="button" data-recargar-pedidos>Actualizar</button>
           </header>
@@ -337,10 +337,10 @@ const configuracionDisponible = Boolean(
               <option value="">Todos los tipos</option><option value="automatico">Automáticos</option><option value="coordinado">Coordinados</option>
             </select>
             <select class="selector" name="estado_financiero" aria-label="Estado de pago">
-              <option value="">Todos los pagos</option><option value="sin_cobro">Sin cobro</option><option value="pendiente">Pendiente</option><option value="anticipo_pagado">Anticipo / pago parcial</option><option value="pagado">Pago aprobado</option><option value="parcialmente_reembolsado">Reembolso parcial</option><option value="reembolsado">Reembolsado</option><option value="incidencia">Incidencia</option>
+              <option value="">Todos los pagos</option><option value="sin_cobro">Por cobrar</option><option value="pendiente">Pendiente</option><option value="anticipo_pagado">Anticipo / pago parcial</option><option value="pagado">Pago aprobado</option><option value="parcialmente_reembolsado">Reembolso parcial</option><option value="reembolsado">Reembolsado</option><option value="incidencia">Incidencia</option>
             </select>
             <select class="selector" name="estado_preparacion" aria-label="Estado de preparación">
-              <option value="">Toda preparación</option><option value="no_iniciada">Pendiente de preparación</option><option value="espera_anticipo">Esperando anticipo</option><option value="en_diseno">En diseño</option><option value="espera_aprobacion">Esperando aprobación</option><option value="en_preparacion">En preparación</option><option value="listo">Empaquetado y listo</option>
+              <option value="">Toda la preparación</option><option value="no_iniciada">Pendiente de preparación</option><option value="espera_anticipo">Esperando anticipo</option><option value="en_diseno">En diseño</option><option value="espera_aprobacion">Esperando aprobación</option><option value="en_preparacion">En preparación</option><option value="listo">Empaquetado y listo</option>
             </select>
             <select class="selector" name="archivo" aria-label="Archivo de pedidos">
               <option value="activos">Pedidos activos</option><option value="archivados">Pedidos archivados</option>
@@ -373,7 +373,7 @@ const configuracionDisponible = Boolean(
           <form class="barra-listado filtros-comerciales" data-filtros-cupones>
             <input class="campo" name="busqueda" type="search" placeholder="Buscar por código" />
             <select class="selector" name="estado" aria-label="Estado del cupón">
-              <option value="">Todos</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option>
+              <option value="">Todos</option><option value="activos">Activos</option><option value="programados">Programados</option><option value="vencidos">Vencidos</option><option value="inactivos">Inactivos</option>
             </select>
             <button class="boton boton-secundario" type="submit">Buscar</button>
           </form>
@@ -396,13 +396,45 @@ const configuracionDisponible = Boolean(
             <div>
               <p class="etiqueta">Guía interna</p>
               <h1>Ayuda para administrar</h1>
-              <p>Resumen de las tareas habituales para mantener la tienda actualizada.</p>
+              <p>Cómo organizar pedidos, gestionar cupones y mantener la tienda actualizada.</p>
             </div>
           </header>
           <div class="tarjeta-ayuda guia-administracion">
             <section>
+              <h2>Pedidos y preparación</h2>
+              <ol>
+                <li>Buscá por número de orden, nombre, correo o teléfono y combiná los filtros. Actualizar vuelve a consultar los datos más recientes.</li>
+                <li>Ver detalle muestra los productos, la nota del cliente y la forma de pago elegida.</li>
+                <li>Usá el menú de tres puntos para imprimir, marcar los pasos siguientes de preparación, gestionar el pago o archivar.</li>
+                <li>Guardá aclaraciones como “Impresa” en Nota interna. No se muestran al cliente ni en el localizador.</li>
+                <li>Por cobrar indica que no hay un cobro registrado. Elegir transferencia o efectivo no aprueba ningún pago; registrá una transferencia confirmada desde Gestionar pago.</li>
+                <li>Archivar conserva el pedido. Podés encontrarlo en Pedidos archivados y reabrirlo.</li>
+              </ol>
+            </section>
+            <section>
+              <h2>Cupones</h2>
+              <ol>
+                <li>Creá un código y elegí porcentaje o importe fijo. El porcentaje admite hasta 100; un descuento fijo necesita una compra mínima igual o mayor al descuento.</li>
+                <li>Elegí todos los productos, categorías o productos específicos. Para estos últimos, seleccioná primero su categoría.</li>
+                <li>Programado todavía no empezó; Activo está vigente; Vencido superó su fecha final; Inactivo está deshabilitado.</li>
+                <li>Revisá fechas, mínimo y límites de uso antes de compartirlo. Actualmente los cupones se aplican sólo a compras automáticas.</li>
+                <li>El cliente abre el desplegable del cupón en el carrito y pulsa Aplicar para ver el descuento validado.</li>
+              </ol>
+            </section>
+            <section>
+              <h2>Impresión y seguimiento</h2>
+              <ol>
+                <li>En los tres puntos de una orden, elegí Imprimir. Revisá productos, cantidades, importes y total de unidades.</li>
+                <li>Recortá el localizador inferior: contiene la orden, los datos del cliente y la indicación de envío o retiro.</li>
+                <li>Para quitar la fecha, URL y numeración añadidas por el navegador, abrí Más ajustes y desactivá Encabezados y pies de página. También podés guardar como PDF.</li>
+                <li>El enlace privado muestra el pedido y sus estados. No lo publiques ni lo compartas con personas ajenas al pedido.</li>
+                <li>Si generás un nuevo enlace privado desde el detalle, los anteriores dejan de ser válidos. Imprimir no marca el pedido como impreso: guardá esa nota si la necesitás.</li>
+              </ol>
+            </section>
+            <section>
               <h2>Productos y categorías</h2>
               <ol>
+                <li>Buscá por nombre, número de diseño o SKU. Por ejemplo, 50 encuentra el diseño 50, no coincidencias dentro de identificadores internos.</li>
                 <li>Primero crea una categoría del tipo correcto: sticker, plantilla o producto físico.</li>
                 <li>Al crear un producto, elige el tipo y usa la sugerencia del SKU. El precio y la descripción son obligatorios.</li>
                 <li>Sube hasta cinco imágenes y deja el producto como No publicado hasta que esté listo.</li>

@@ -1,10 +1,11 @@
 import { ESTADOS_PREPARACION, imagenSeguraPedido } from '../../servicios/seguimiento-pedido.js';
 import { imprimirPedido } from './imprimir-pedido.js';
+import { siguientesEstadosPreparacion, estadoVigenciaCupon, crearCacheListados } from '../../servicios/administracion-listados.js';
 
 const DINERO = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 const FECHA = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 const ETIQUETAS = {
-  automatico: 'Automático', coordinado: 'Coordinado', sin_cobro: 'Sin cobro', pendiente: 'Pendiente',
+  automatico: 'Automático', coordinado: 'Coordinado', sin_cobro: 'Por cobrar', pendiente: 'Pendiente',
   anticipo_pagado: 'Anticipo / pago parcial', pagado: 'Pago aprobado', parcialmente_reembolsado: 'Reembolso parcial',
   reembolsado: 'Reembolsado', incidencia: 'Incidencia', aprobado: 'Aprobado', no_iniciada: 'No iniciada', espera_anticipo: 'Espera anticipo',
   en_diseno: 'En diseño', espera_aprobacion: 'Espera aprobación', en_preparacion: 'En preparación',
@@ -67,7 +68,15 @@ function fechaFormulario(valor) {
   return new Date(fecha.getTime() - desplazamiento).toISOString().slice(0, 16);
 }
 
-export function inicializarModuloComercial({ invocar, notificar }) {
+export function inicializarModuloComercial({ invocar: invocarServidor, notificar }) {
+  const cachePedidos = crearCacheListados();
+  let ultimaBusqueda = 0;
+  async function invocar(accion, cuerpo = {}) {
+    if (accion === 'listar_pedidos') return cachePedidos.obtener(JSON.stringify(cuerpo), () => invocarServidor(accion, cuerpo));
+    const resultado = await invocarServidor(accion, cuerpo);
+    if (!/^(listar|obtener)_/.test(accion)) cachePedidos.limpiar();
+    return resultado;
+  }
   const estado = {
     pedidos: { pagina: 1, total: 0, porPagina: 25, cargado: false },
     cupones: { pagina: 1, total: 0, porPagina: 25, cargado: false, filas: new Map() },
@@ -80,6 +89,7 @@ export function inicializarModuloComercial({ invocar, notificar }) {
   const errorCupon = document.querySelector('[data-error-cupon]');
 
   async function cargarPedidos() {
+    const busquedaActual = ++ultimaBusqueda;
     const formulario = document.querySelector('[data-filtros-pedidos]');
     const salida = document.querySelector('[data-estado-pedidos]');
     const cuerpo = Object.fromEntries(new FormData(formulario || undefined));
@@ -88,16 +98,82 @@ export function inicializarModuloComercial({ invocar, notificar }) {
       const resultado = await invocar('listar_pedidos', {
         ...cuerpo, pagina: estado.pedidos.pagina, por_pagina: estado.pedidos.porPagina,
       });
+      if (busquedaActual !== ultimaBusqueda) return;
       estado.pedidos.total = resultado.total;
       estado.pedidos.cargado = true;
       renderizarPedidos(resultado.filas);
       salida.textContent = `${resultado.total} pedido${resultado.total === 1 ? '' : 's'}`;
       actualizarPaginacion('pedidos');
     } catch (error) {
+      if (busquedaActual !== ultimaBusqueda) return;
       salida.textContent = error.message;
       notificar(error.message);
     }
   }
+
+  function cerrarMenus(devolverFoco = false) {
+    document.querySelectorAll('[data-menu-pedido][open]').forEach(menu => {
+      menu.open = false;
+      if (devolverFoco) menu.querySelector('summary')?.focus();
+    });
+  }
+
+  function crearMenuPedido(pedido) {
+    const menu = elemento('details', null, 'menu-pedido');
+    menu.dataset.menuPedido = pedido.id;
+    const activador = elemento('summary', '⋮', 'boton-menu-pedido');
+    activador.setAttribute('aria-label', `Más acciones de la orden ${pedido.numero}`);
+    const lista = elemento('div', null, 'lista-acciones-pedido');
+    let enCurso = false;
+    const agregar = (titulo, ejecutar) => {
+      const control = boton(titulo, 'accion-menu-pedido');
+      control.addEventListener('click', async () => {
+        if (enCurso) return;
+        enCurso = true; menu.open = false;
+        try { await ejecutar(); }
+        catch (error) { notificar(error.message || 'No pudimos completar la acción.'); }
+        finally { enCurso = false; }
+      });
+      lista.append(control);
+    };
+    agregar('Imprimir', async () => {
+      const datos = await invocar('obtener_pedido', { id: pedido.id, solo_impresion: true });
+      imprimirPedido(datos);
+    });
+    siguientesEstadosPreparacion(pedido).forEach(siguiente => {
+      agregar(`Marcar como ${ETIQUETAS[siguiente].toLowerCase()}`, async () => {
+        await invocar('actualizar_estado_pedido', { id: pedido.id, campo: 'estado_preparacion', valor: siguiente });
+        notificar(`Pedido marcado como ${ETIQUETAS[siguiente].toLowerCase()}.`);
+        await cargarPedidos();
+      });
+    });
+    agregar('Gestionar pago', () => abrirPedido(pedido.id, true));
+    agregar(pedido.archivado_en ? 'Reabrir' : 'Archivar', async () => {
+      await invocar('archivar_pedido', { id: pedido.id, archivar: !pedido.archivado_en });
+      notificar(pedido.archivado_en ? 'Pedido reabierto.' : 'Pedido archivado.');
+      await cargarPedidos();
+    });
+    menu.append(activador, lista);
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return;
+      document.querySelectorAll('[data-menu-pedido][open]').forEach(otro => { if (otro !== menu) otro.open = false; });
+      const rect = activador.getBoundingClientRect();
+      const alto = lista.getBoundingClientRect().height;
+      const ancho = lista.getBoundingClientRect().width;
+      lista.style.left = `${Math.max(8, Math.min(rect.right - ancho, window.innerWidth - ancho - 8))}px`;
+      lista.style.top = `${Math.max(8, rect.bottom + alto + 8 <= window.innerHeight ? rect.bottom + 6 : rect.top - alto - 6)}px`;
+    });
+    return menu;
+  }
+
+  document.addEventListener('click', evento => {
+    if (!evento.target.closest('[data-menu-pedido]')) cerrarMenus();
+  });
+  document.addEventListener('keydown', evento => { if (evento.key === 'Escape') cerrarMenus(true); });
+  document.addEventListener('scroll', evento => {
+    if (!evento.target.closest?.('.lista-acciones-pedido')) cerrarMenus();
+  }, true);
+  window.addEventListener('resize', () => cerrarMenus());
 
   function renderizarPedidos(filas) {
     const cuerpo = document.querySelector('[data-lista-pedidos]');
@@ -119,45 +195,15 @@ export function inicializarModuloComercial({ invocar, notificar }) {
       cliente.append(elemento('strong', pedido.cliente_nombre), elemento('small', pedido.cliente_correo));
       const ver = boton('Ver detalle');
       ver.addEventListener('click', () => abrirPedido(pedido.id));
-      const imprimir = boton('Imprimir');
-      imprimir.setAttribute('aria-label', `Imprimir orden ${pedido.numero}`);
-      imprimir.addEventListener('click', async () => {
-        imprimir.disabled = true;
-        imprimir.textContent = 'Preparando…';
-        try {
-          const datos = await invocar('obtener_pedido', { id: pedido.id });
-          imprimirPedido(datos);
-        } catch (error) { notificar(error.message || 'No pudimos preparar la impresión.'); }
-        finally { imprimir.disabled = false; imprimir.textContent = 'Imprimir'; }
-      });
       [
         celdaNumero, cliente, elemento('td', ETIQUETAS[pedido.tipo] || pedido.tipo),
         elemento('td', dinero(pedido.total_centavos)), elemento('td', ETIQUETAS[pedido.estado_financiero] || pedido.estado_financiero),
         elemento('td', ETIQUETAS[pedido.estado_preparacion] || pedido.estado_preparacion), elemento('td', fecha(pedido.creado_en)),
       ].forEach(celda => fila.append(celda));
-      const acciones = elemento('td', null, 'acciones-tabla acciones-pedido-fila');
-      const preparar = boton('En preparación');
-      preparar.disabled = Boolean(pedido.archivado_en) || ['en_preparacion', 'listo'].includes(pedido.estado_preparacion);
-      preparar.addEventListener('click', async () => {
-        preparar.disabled = true;
-        try {
-          await invocar('actualizar_estado_pedido', { id: pedido.id, campo: 'estado_preparacion', valor: 'en_preparacion' });
-          notificar('Pedido marcado en preparación.');
-          await cargarPedidos();
-        } catch (error) { notificar(error.message); } finally { preparar.disabled = false; }
-      });
-      const gestionarPago = boton('Gestionar pago');
-      gestionarPago.addEventListener('click', () => abrirPedido(pedido.id, true));
-      const archivar = boton(pedido.archivado_en ? 'Reabrir' : 'Archivar');
-      archivar.addEventListener('click', async () => {
-        archivar.disabled = true;
-        try {
-          await invocar('archivar_pedido', { id: pedido.id, archivar: !pedido.archivado_en });
-          notificar(pedido.archivado_en ? 'Pedido reabierto.' : 'Pedido archivado.');
-          await cargarPedidos();
-        } catch (error) { notificar(error.message); } finally { archivar.disabled = false; }
-      });
-      acciones.append(ver, imprimir, preparar, gestionarPago, archivar);
+      const acciones = elemento('td');
+      const grupo = elemento('div', null, 'acciones-tabla acciones-pedido-fila');
+      grupo.append(ver, crearMenuPedido(pedido));
+      acciones.append(grupo);
       fila.append(acciones);
       cuerpo.append(fila);
     });
@@ -359,7 +405,7 @@ export function inicializarModuloComercial({ invocar, notificar }) {
       const fila = document.createElement('tr');
       [cupon.codigo_normalizado, descripcionDescuento(cupon), cupon.alcance,
         cupon.vence_en ? `Hasta ${fecha(cupon.vence_en)}` : 'Sin vencimiento', String(cupon.usos_confirmados || 0),
-        cupon.activo ? 'Activo' : 'Inactivo'].forEach(valor => fila.append(elemento('td', valor)));
+        estadoVigenciaCupon(cupon)].forEach(valor => fila.append(elemento('td', valor)));
       const acciones = elemento('td', null, 'acciones-tabla');
       const editar = boton('Editar'); editar.addEventListener('click', () => abrirCupon(cupon));
       const duplicar = boton('Duplicar'); duplicar.addEventListener('click', () => abrirCupon({ ...cupon, id: '', codigo: `${cupon.codigo_normalizado}-COPIA`, codigo_normalizado: `${cupon.codigo_normalizado}-COPIA` }));
@@ -500,7 +546,7 @@ export function inicializarModuloComercial({ invocar, notificar }) {
   }
 
   document.querySelector('[data-filtros-pedidos]')?.addEventListener('submit', (evento) => { evento.preventDefault(); estado.pedidos.pagina = 1; cargarPedidos(); });
-  document.querySelector('[data-recargar-pedidos]')?.addEventListener('click', cargarPedidos);
+  document.querySelector('[data-recargar-pedidos]')?.addEventListener('click', () => { cachePedidos.limpiar(); cargarPedidos(); });
   document.querySelector('[data-filtros-cupones]')?.addEventListener('submit', (evento) => { evento.preventDefault(); estado.cupones.pagina = 1; cargarCupones(); });
   document.querySelector('[data-nuevo-cupon]')?.addEventListener('click', () => abrirCupon().catch(error => notificar(error.message)));
   document.querySelectorAll('[data-cerrar-pedido]').forEach(item => item.addEventListener('click', () => dialogoPedido.close()));
@@ -562,6 +608,13 @@ export function inicializarModuloComercial({ invocar, notificar }) {
   });
 
   return {
+    limpiar() {
+      cachePedidos.limpiar(); ultimaBusqueda += 1;
+      estado.catalogo = null; estado.cupones.filas.clear();
+      document.querySelector('[data-lista-pedidos]')?.replaceChildren();
+      document.querySelector('[data-lista-cupones]')?.replaceChildren();
+      detallePedido?.replaceChildren();
+    },
     async cargar(recurso) {
       if (recurso === 'pedidos') await cargarPedidos();
       if (recurso === 'cupones') await cargarCupones();
